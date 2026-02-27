@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenClaw Assistant</title>
+    <style>
+        :root {
+            --bg: #0d1117;
+            --surface: #161b22;
+            --border: #30363d;
+            --text: #e6edf3;
+            --text-muted: #8b949e;
+            --accent: #f85149;
+            --accent-soft: rgba(248, 81, 73, 0.15);
+            --user-bg: #1f6feb;
+            --assistant-bg: #1c2128;
+            --input-bg: #0d1117;
+            --scroll-thumb: #30363d;
+            --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+            --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: var(--font);
+            background: var(--bg);
+            color: var(--text);
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header */
+        header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 20px;
+            border-bottom: 1px solid var(--border);
+            background: var(--surface);
+            flex-shrink: 0;
+        }
+
+        header .logo {
+            font-size: 28px;
+            line-height: 1;
+        }
+
+        header h1 {
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        header .status {
+            margin-left: auto;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        header .status .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #484f58;
+            transition: background 0.3s;
+        }
+
+        header .status .dot.connected {
+            background: #3fb950;
+        }
+
+        /* Messages area */
+        #messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            scrollbar-width: thin;
+            scrollbar-color: var(--scroll-thumb) transparent;
+        }
+
+        #messages::-webkit-scrollbar { width: 6px; }
+        #messages::-webkit-scrollbar-thumb {
+            background: var(--scroll-thumb);
+            border-radius: 3px;
+        }
+
+        .message {
+            max-width: 720px;
+            width: fit-content;
+            padding: 10px 16px;
+            border-radius: 12px;
+            font-size: 14px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-break: break-word;
+            animation: fadeIn 0.2s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user {
+            align-self: flex-end;
+            background: var(--user-bg);
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.assistant {
+            align-self: flex-start;
+            background: var(--assistant-bg);
+            border: 1px solid var(--border);
+            border-bottom-left-radius: 4px;
+        }
+
+        .message.assistant .label {
+            font-size: 11px;
+            font-weight: 600;
+            color: var(--accent);
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .message.system {
+            align-self: center;
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 12px;
+            padding: 4px 0;
+        }
+
+        /* Typing indicator */
+        .typing-indicator span {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            background: var(--text-muted);
+            border-radius: 50%;
+            margin: 0 2px;
+            animation: blink 1.2s infinite;
+        }
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes blink {
+            0%, 60%, 100% { opacity: 0.3; }
+            30% { opacity: 1; }
+        }
+
+        /* Streaming cursor */
+        .cursor {
+            display: inline-block;
+            width: 2px;
+            height: 1em;
+            background: var(--accent);
+            margin-left: 1px;
+            animation: cursorBlink 0.8s steps(1) infinite;
+            vertical-align: text-bottom;
+        }
+
+        @keyframes cursorBlink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0; }
+        }
+
+        /* Input area */
+        #input-area {
+            padding: 16px 20px;
+            border-top: 1px solid var(--border);
+            background: var(--surface);
+            flex-shrink: 0;
+        }
+
+        #input-area form {
+            display: flex;
+            gap: 10px;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        #input-area textarea {
+            flex: 1;
+            background: var(--input-bg);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            color: var(--text);
+            font-family: var(--font);
+            font-size: 14px;
+            padding: 10px 14px;
+            resize: none;
+            outline: none;
+            min-height: 42px;
+            max-height: 160px;
+            transition: border-color 0.2s;
+        }
+
+        #input-area textarea:focus {
+            border-color: var(--accent);
+        }
+
+        #input-area textarea::placeholder {
+            color: var(--text-muted);
+        }
+
+        #input-area button {
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            padding: 10px 20px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+            align-self: flex-end;
+            min-height: 42px;
+        }
+
+        #input-area button:hover { opacity: 0.85; }
+        #input-area button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+
+        /* Code blocks inside messages */
+        .message code {
+            font-family: var(--mono);
+            background: rgba(255,255,255,0.06);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+
+        .message pre {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            margin: 8px 0;
+            overflow-x: auto;
+            font-size: 13px;
+        }
+
+        .message pre code {
+            background: none;
+            padding: 0;
+        }
+
+        /* Footer */
+        footer {
+            padding: 8px 20px;
+            text-align: center;
+            font-size: 11px;
+            color: var(--text-muted);
+            border-top: 1px solid var(--border);
+            background: var(--surface);
+            flex-shrink: 0;
+        }
+
+        footer a {
+            color: var(--accent);
+            text-decoration: none;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <span class="logo">🦞</span>
+        <h1>OpenClaw Assistant</h1>
+        <div class="status">
+            <span class="dot" id="status-dot"></span>
+            <span id="status-text">Connecting…</span>
+        </div>
+    </header>
+
+    <div id="messages"></div>
+
+    <div id="input-area">
+        <form id="chat-form">
+            <textarea id="user-input"
+                      placeholder="Send a message…"
+                      rows="1"
+                      autocomplete="off"></textarea>
+            <button type="submit" id="send-btn" disabled>Send</button>
+        </form>
+    </div>
+
+    <footer>
+        OpenClaw Assistant &middot; Powered by
+        <a href="https://learn.microsoft.com/agent-framework/" target="_blank">Microsoft Agent Framework</a>
+        &middot; <a href="https://github.com/openclaw/openclaw" target="_blank">GitHub</a>
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <script>
+    (() => {
+        // ── DOM refs ─────────────────────────────────────────────────
+        const messagesEl  = document.getElementById('messages');
+        const inputEl     = document.getElementById('user-input');
+        const sendBtn     = document.getElementById('send-btn');
+        const form        = document.getElementById('chat-form');
+        const statusDot   = document.getElementById('status-dot');
+        const statusText  = document.getElementById('status-text');
+
+        let isStreaming = false;
+        let streamingEl = null;   // The <div> currently receiving streamed tokens.
+        let streamedText = '';    // Full text accumulated during streaming.
+
+        // ── SignalR connection ───────────────────────────────────────
+        const connection = new signalR.HubConnectionBuilder()
+            .withUrl('/webchat')
+            .withAutomaticReconnect([0, 1000, 2000, 5000, 10000])
+            .configureLogging(signalR.LogLevel.Warning)
+            .build();
+
+        // ── Connection lifecycle ─────────────────────────────────────
+        function setConnected(connected) {
+            statusDot.classList.toggle('connected', connected);
+            statusText.textContent = connected ? 'Connected' : 'Disconnected';
+            sendBtn.disabled = !connected || isStreaming;
+        }
+
+        connection.onreconnecting(() => {
+            statusText.textContent = 'Reconnecting…';
+            statusDot.classList.remove('connected');
+        });
+        connection.onreconnected(() => setConnected(true));
+        connection.onclose(() => setConnected(false));
+
+        // ── Incoming: full message (non-streaming fallback) ─────────
+        connection.on('ReceiveMessage', (sender, text) => {
+            if (isStreaming) return; // Ignore if we're already showing a stream.
+            appendMessage('assistant', text);
+        });
+
+        // ── Incoming: streaming token ───────────────────────────────
+        connection.on('ReceiveToken', (token) => {
+            if (!streamingEl) {
+                // First token — create the assistant message bubble.
+                streamingEl = createMessageEl('assistant', '');
+                messagesEl.appendChild(streamingEl);
+                streamedText = '';
+            }
+
+            streamedText += token;
+            renderStreamContent(streamingEl, streamedText, true);
+            scrollToBottom();
+        });
+
+        // ── Incoming: stream complete ───────────────────────────────
+        connection.on('ReceiveStreamComplete', () => {
+            if (streamingEl) {
+                renderStreamContent(streamingEl, streamedText, false);
+            }
+            streamingEl = null;
+            streamedText = '';
+            isStreaming = false;
+            sendBtn.disabled = false;
+            inputEl.focus();
+        });
+
+        // ── Send message ────────────────────────────────────────────
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const text = inputEl.value.trim();
+            if (!text || isStreaming) return;
+
+            appendMessage('user', text);
+            inputEl.value = '';
+            autoResize();
+
+            isStreaming = true;
+            sendBtn.disabled = true;
+            showTypingIndicator();
+
+            try {
+                // Use streaming endpoint.
+                await connection.invoke('SendMessageStreaming', text);
+            } catch (err) {
+                removeTypingIndicator();
+                appendMessage('system', '⚠️ Failed to send message.');
+                console.error(err);
+                isStreaming = false;
+                sendBtn.disabled = false;
+            }
+        });
+
+        // Enter = send, Shift+Enter = newline
+        inputEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                form.dispatchEvent(new Event('submit'));
+            }
+        });
+
+        // Auto-resize textarea
+        inputEl.addEventListener('input', autoResize);
+        function autoResize() {
+            inputEl.style.height = 'auto';
+            inputEl.style.height = Math.min(inputEl.scrollHeight, 160) + 'px';
+        }
+
+        // ── DOM helpers ─────────────────────────────────────────────
+        function createMessageEl(role, text) {
+            const div = document.createElement('div');
+            div.className = `message ${role}`;
+
+            if (role === 'assistant') {
+                const label = document.createElement('div');
+                label.className = 'label';
+                label.textContent = '🦞 Assistant';
+                div.appendChild(label);
+
+                const content = document.createElement('div');
+                content.className = 'content';
+                content.textContent = text;
+                div.appendChild(content);
+            } else {
+                div.textContent = text;
+            }
+
+            return div;
+        }
+
+        function appendMessage(role, text) {
+            removeTypingIndicator();
+            const el = createMessageEl(role, text);
+            messagesEl.appendChild(el);
+            scrollToBottom();
+        }
+
+        function renderStreamContent(el, text, showCursor) {
+            removeTypingIndicator();
+            const content = el.querySelector('.content');
+            if (!content) return;
+
+            // Render with simple markdown-like formatting.
+            content.innerHTML = escapeHtml(text)
+                + (showCursor ? '<span class="cursor"></span>' : '');
+        }
+
+        function showTypingIndicator() {
+            if (document.getElementById('typing')) return;
+            const div = document.createElement('div');
+            div.id = 'typing';
+            div.className = 'message assistant';
+
+            const label = document.createElement('div');
+            label.className = 'label';
+            label.textContent = '🦞 Assistant';
+            div.appendChild(label);
+
+            const indicator = document.createElement('div');
+            indicator.className = 'typing-indicator';
+            indicator.innerHTML = '<span></span><span></span><span></span>';
+            div.appendChild(indicator);
+
+            messagesEl.appendChild(div);
+            scrollToBottom();
+        }
+
+        function removeTypingIndicator() {
+            document.getElementById('typing')?.remove();
+        }
+
+        function scrollToBottom() {
+            messagesEl.scrollTop = messagesEl.scrollHeight;
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // ── Start ───────────────────────────────────────────────────
+        async function start() {
+            try {
+                await connection.start();
+                setConnected(true);
+                appendMessage('system', 'Connected to OpenClaw Assistant. Say hello! 🦞');
+            } catch (err) {
+                setConnected(false);
+                appendMessage('system', '⚠️ Could not connect to the server. Retrying…');
+                console.error(err);
+                setTimeout(start, 3000);
+            }
+        }
+
+        start();
+    })();
+    </script>
+</body>
+</html>
